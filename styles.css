@@ -191,4 +191,3 @@ body.music-mode .answers { margin-bottom: 92px; }
 }
 .flash { position: fixed; inset: 0; pointer-events: none; z-index: 49; background: radial-gradient(circle at 50% 55%, rgba(255,255,255,.55), rgba(250,204,21,.15) 45%, transparent 75%); animation: flash .55s ease-out forwards; }
 @keyframes flash { to { opacity: 0; } }
-.qtext { cursor: pointer; }

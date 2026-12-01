@@ -195,12 +195,12 @@
       }
     }
     function start() {
-      if (playing || !ensure()) return;
+      if (!ensure() || playing) return;
       playing = true;
       clearInterval(intervalId);
       nextTime = ctx.currentTime + 0.08;
       bgGain.gain.cancelScheduledValues(ctx.currentTime);
-      bgGain.gain.setTargetAtTime(bgLevel(), ctx.currentTime, 0.5);
+      bgGain.gain.setTargetAtTime(0.32, ctx.currentTime, 0.5);
       intervalId = setInterval(schedule, 50);
       schedule();
     }
@@ -213,14 +213,6 @@
       setTimeout(() => { if (!playing) clearInterval(id); }, 700);
     }
     function sync() { (wanted && enabled) ? start() : stop(); }
-    let ducked = false;
-    const bgLevel = () => (ducked ? 0.07 : 0.32);
-    function duck(on) {
-      ducked = on;
-      if (!ctx || !playing) return;
-      bgGain.gain.cancelScheduledValues(ctx.currentTime);
-      bgGain.gain.setTargetAtTime(bgLevel(), ctx.currentTime, on ? 0.08 : 0.4);
-    }
 
     const sfx = {
       correct() { const t = ctx.currentTime; [72, 76, 79, 84].forEach((m, k) => tone(mf(m), t + k * 0.08, 0.25, { type: "square", vol: 0.18 })); tone(mf(88), t + 0.32, 0.5, { type: "triangle", vol: 0.25 }); },
@@ -245,7 +237,6 @@
 
     return {
       ensure,
-      duck,
       play(name) { if (ensure()) sfx[name](); },
       want(v) { wanted = v; if (ctx) sync(); },
       toggle() { enabled = !enabled; localStorage.setItem(STORE + "-bg", enabled ? "on" : "off"); ensure(); sync(); return enabled; },
@@ -376,55 +367,6 @@
     return { burst, celebrate, finale };
   })();
 
-  // ---------------------------------------------------------------- opplesing
-  const Speech = (() => {
-    const synth = window.speechSynthesis;
-    const KEY = STORE + "-tts";
-    let enabled = localStorage.getItem(KEY) !== "off";
-    let voice = null, token = 0;
-    function pickVoice() {
-      if (!synth) return;
-      const vs = synth.getVoices();
-      const no = vs.filter((v) => /^(nb|no|nn)([-_]|$)/i.test(v.lang));
-      voice = no.find((v) => /nb/i.test(v.lang) && v.localService) || no.find((v) => /nb/i.test(v.lang)) || no[0] || null;
-    }
-    if (synth) { pickVoice(); synth.addEventListener?.("voiceschanged", pickVoice); }
-    const clean = (t) => t.replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]/gu, "").replace(/[«»]/g, '"').trim();
-    function stop() {
-      token++;
-      if (synth && (synth.speaking || synth.pending)) synth.cancel();
-      Sound.duck(false);
-    }
-    // Kaller onDone når opplesingen er ferdig (eller med en gang hvis opplesing er av/ikke støttet).
-    function speak(text, onDone = () => {}, { force = false } = {}) {
-      stop();
-      if (!synth || (!enabled && !force)) { onDone(); return; }
-      const my = ++token;
-      let finished = false;
-      const done = () => { if (finished || my !== token) return; finished = true; Sound.duck(false); onDone(); };
-      const u = new SpeechSynthesisUtterance(clean(text));
-      u.lang = voice ? voice.lang : "nb-NO";
-      if (voice) u.voice = voice;
-      u.rate = 0.95; u.pitch = 1.05;
-      u.onend = done; u.onerror = done;
-      Sound.duck(true);
-      synth.speak(u);
-      // iOS fyrer ikke alltid onend – sikkerhetsnett basert på tekstlengde.
-      setTimeout(done, 1500 + text.length * 90);
-    }
-    // iOS krever at første opplesing startes fra et trykk.
-    function unlock() {
-      if (!synth) return;
-      try { const u = new SpeechSynthesisUtterance(" "); u.volume = 0; synth.speak(u); } catch {}
-    }
-    return {
-      speak, stop, unlock,
-      get supported() { return !!synth; },
-      get enabled() { return enabled; },
-      toggle() { enabled = !enabled; localStorage.setItem(KEY, enabled ? "on" : "off"); if (!enabled) stop(); return enabled; },
-    };
-  })();
-
   // ---------------------------------------------------------------- nedtelling
   let timer = null;
   function createTimer(seconds, { autostart = true } = {}) {
@@ -496,7 +438,6 @@
 
   // ---------------------------------------------------------------- navigasjon
   function cleanup() {
-    Speech.stop();
     const c = $(".cheer"); if (c) c.remove();
     if (timer) { timer.stop(); timer = null; }
     onSpotifyPlay = null;
@@ -525,8 +466,6 @@
     $("#topbar").hidden = !inQuiz;
     $("#controls").hidden = !inQuiz;
     $("#btnSound").textContent = Sound.enabled ? "🔊" : "🔇";
-    $("#btnTts").textContent = Speech.enabled ? "🗣️" : "🤐";
-    $("#btnTts").hidden = !Speech.supported;
     updateScore();
     const round = st.round;
     document.documentElement.style.setProperty("--round", round ? round.color : "#6366f1");
@@ -552,7 +491,6 @@
       </div>`;
     const begin = (fromStart) => {
       Sound.ensure();
-      Speech.unlock();
       keepAwake();
       if (fromStart) { state = fresh(); resumePos = 0; }
       go(resumePos || 1);
@@ -611,14 +549,7 @@
     screen.appendChild(wrap);
     if (answered) showResult(st, state.answers[st.key], wrap, slot, false);
     Sound.want(type !== "music");
-    const qEl = $(".qtext", wrap);
-    qEl.title = "Trykk for å lese opp spørsmålet";
-    qEl.onclick = () => Speech.speak(q.q, undefined, { force: true });
-    if (!answered) {
-      const tm = timer;
-      // Nedtellingen starter når spørsmålet er lest opp (musikk starter når låten spilles).
-      Speech.speak(q.q, () => { if (type !== "music" && tm && tm === timer) tm.start(); });
-    }
+    if (!answered && type !== "music" && timer) timer.start();
   }
 
   function renderImage(q, slot, answered, seconds) {
@@ -661,7 +592,6 @@
     const startTimer = () => {
       if (started || answered) return;
       started = true;
-      Speech.stop();
       if (q.start && spotify) spotify.seek(q.start);
       if (timer) timer.start();
     };
@@ -675,7 +605,6 @@
 
   function choose(st, orig, wrap, slot) {
     if (st.key in state.answers) return;
-    Speech.stop();
     state.answers[st.key] = orig;
     save();
     if (timer) { timer.stop(); timer.el.remove(); timer = null; }
@@ -736,7 +665,6 @@
     $("#again").onclick = () => { if (confirm("Starte quizen på nytt og nullstille poengene?")) { state = fresh(); go(1); } };
     Sound.play("fanfare");
     Confetti.finale();
-    Speech.speak(`Gratulerer! Dere fikk ${s} av ${TOTAL} poeng! Og gratulerer med dagen, Elias!`);
   }
 
   function openMenu() {
@@ -769,12 +697,6 @@
   $("#btnBack").onclick = back;
   $("#btnMenu").onclick = openMenu;
   $("#btnSound").onclick = () => { $("#btnSound").textContent = Sound.toggle() ? "🔊" : "🔇"; };
-  $("#btnTts").onclick = () => {
-    const on = Speech.toggle();
-    $("#btnTts").textContent = on ? "🗣️" : "🤐";
-    const st = steps[state.pos];
-    if (on && st.kind === "q" && !(st.key in state.answers)) Speech.speak(st.q.q);
-  };
   document.addEventListener("keydown", (e) => {
     if ($(".menu") || state.pos === 0) return;
     if (e.key === "ArrowRight" || e.key === " ") { e.preventDefault(); next(); }
