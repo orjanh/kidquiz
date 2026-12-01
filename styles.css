@@ -1,0 +1,194 @@
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; height: 100%; }
+body {
+  font-family: "Nunito", system-ui, -apple-system, sans-serif;
+  color: #fff;
+  background: radial-gradient(ellipse at top, #1e2a78 0%, #0b1026 60%) fixed, #0b1026;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+body::before {
+  content: ""; position: fixed; inset: 0; pointer-events: none; z-index: -1;
+  background-image:
+    linear-gradient(rgba(255,255,255,.04) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255,255,255,.04) 1px, transparent 1px);
+  background-size: 40px 40px;
+}
+button { font: inherit; color: inherit; cursor: pointer; border: 0; }
+h1, h2, .display { font-family: "Lilita One", "Nunito", sans-serif; font-weight: 400; letter-spacing: .5px; }
+
+#confetti { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 50; }
+
+/* ---------- topp ---------- */
+#topbar {
+  display: flex; align-items: center; gap: 12px;
+  padding: 8px 14px; font-size: clamp(14px, 2.4vmin, 24px);
+}
+#topbar[hidden] { display: none; }
+#roundBadge {
+  font-family: "Lilita One", sans-serif; padding: 4px 14px; border-radius: 999px;
+  background: var(--round, #6366f1); box-shadow: 0 3px 0 rgba(0,0,0,.35);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 50vw;
+}
+#progress { flex: 1; text-align: center; opacity: .8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#score {
+  white-space: nowrap;
+  font-family: "Lilita One", sans-serif; font-size: 1.4em;
+  background: #facc15; color: #3b2600; padding: 2px 16px; border-radius: 999px;
+  box-shadow: 0 3px 0 #a16207;
+}
+#score.bump { animation: bump .5s; }
+@keyframes bump { 40% { transform: scale(1.4) rotate(-6deg); } }
+
+/* ---------- hovedflate ---------- */
+#screen { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 4px 14px; }
+
+.center { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 2vmin; }
+.big-emoji { font-size: clamp(60px, 18vmin, 180px); line-height: 1; animation: float 2.4s ease-in-out infinite; }
+@keyframes float { 50% { transform: translateY(-10px) rotate(4deg); } }
+.title { font-size: clamp(36px, 10vmin, 110px); margin: 0; line-height: 1;
+  background: linear-gradient(90deg, #facc15, #f472b6, #60a5fa, #34d399); -webkit-background-clip: text; background-clip: text; color: transparent;
+  filter: drop-shadow(0 4px 0 rgba(0,0,0,.4)); }
+.subtitle { font-size: clamp(18px, 4vmin, 40px); margin: 0; opacity: .9; }
+.hint { font-size: clamp(12px, 2.2vmin, 18px); opacity: .6; max-width: 40em; }
+
+.btn-big {
+  font-family: "Lilita One", sans-serif; font-size: clamp(22px, 5vmin, 48px);
+  padding: .4em 1.4em; border-radius: 20px; background: #22c55e; box-shadow: 0 6px 0 #15803d;
+  transition: transform .08s;
+}
+.btn-big:active { transform: translateY(4px); box-shadow: 0 2px 0 #15803d; }
+.btn-big.secondary { background: #475569; box-shadow: 0 6px 0 #1e293b; font-size: clamp(16px, 3vmin, 28px); }
+.row { display: flex; gap: 16px; flex-wrap: wrap; justify-content: center; }
+
+.round-card .num { font-size: clamp(16px, 3.5vmin, 32px); opacity: .8; text-transform: uppercase; letter-spacing: 3px; }
+.round-card h2 { font-size: clamp(40px, 11vmin, 120px); margin: 0; color: var(--round); filter: drop-shadow(0 5px 0 rgba(0,0,0,.45)); }
+
+/* ---------- spørsmål ---------- */
+.question { flex: 1; min-height: 0; display: grid; gap: 1.6vmin;
+  grid-template-rows: auto 1fr auto; grid-template-areas: "q" "media" "answers"; }
+.question.no-media { grid-template-rows: auto 1fr auto; grid-template-areas: "q" "timer" "answers"; }
+.qtext { grid-area: q; text-align: center; font-size: clamp(20px, 5.2vmin, 60px); margin: 0; line-height: 1.15;
+  font-family: "Lilita One", sans-serif; text-shadow: 0 3px 0 rgba(0,0,0,.4); }
+.media { grid-area: media; min-height: 0; display: flex; align-items: center; justify-content: center; position: relative; }
+.timer-area { grid-area: timer; display: flex; align-items: center; justify-content: center; }
+
+.answers { grid-area: answers; display: grid; grid-template-columns: 1fr 1fr; gap: 1.4vmin; }
+.ans {
+  position: relative; display: flex; align-items: center; gap: .6em; text-align: left;
+  min-height: clamp(54px, 13vmin, 140px); padding: .3em .7em; border-radius: 16px;
+  font-weight: 900; font-size: clamp(16px, 4.2vmin, 46px); line-height: 1.1;
+  box-shadow: 0 6px 0 rgba(0,0,0,.35); transition: transform .1s, opacity .3s, filter .3s;
+}
+.ans:active { transform: translateY(3px); }
+.ans .shape { font-size: 1.1em; width: 1.3em; text-align: center; flex: none; opacity: .9; }
+.ans:nth-child(1) { background: #e11d48; }
+.ans:nth-child(2) { background: #2563eb; }
+.ans:nth-child(3) { background: #d97706; }
+.ans:nth-child(4) { background: #16a34a; }
+.answered .ans { pointer-events: none; }
+.answered .ans.dim { opacity: .25; filter: grayscale(1); }
+.ans.correct { outline: 6px solid #fff; animation: pop .5s; z-index: 1; }
+.ans.correct::after { content: "✔"; margin-left: auto; font-size: 1.3em; }
+.ans.wrong::after { content: "✖"; margin-left: auto; font-size: 1.3em; }
+.ans.wrong { opacity: .75; animation: shake .45s; }
+@keyframes pop { 50% { transform: scale(1.06); } }
+@keyframes shake { 20%, 60% { transform: translateX(-10px); } 40%, 80% { transform: translateX(10px); } }
+
+.fact { text-align: center; font-size: clamp(15px, 3.4vmin, 34px); background: rgba(255,255,255,.12); border-radius: 14px; padding: .3em .8em; animation: pop .4s; }
+
+/* timer */
+.timer { position: relative; width: clamp(80px, 20vmin, 200px); aspect-ratio: 1; cursor: pointer; }
+.timer svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+.timer circle { fill: none; stroke-width: 10; }
+.timer .bg { stroke: rgba(255,255,255,.15); }
+.timer .fg { stroke: #facc15; stroke-linecap: round; transition: stroke .3s; }
+.timer.low .fg { stroke: #ef4444; }
+.timer .sec { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  font-family: "Lilita One", sans-serif; font-size: clamp(30px, 8vmin, 84px); }
+.timer.paused .sec::after { content: "⏸"; position: absolute; bottom: 8%; font-size: .35em; }
+.timer.done .sec { font-size: clamp(16px, 4vmin, 40px); }
+.media .timer { position: absolute; right: 0; top: 0; width: clamp(60px, 14vmin, 140px); }
+.media .timer .sec { font-size: clamp(22px, 5vmin, 56px); }
+
+/* bilde */
+.zoombox { height: 100%; max-height: 100%; aspect-ratio: 1; max-width: 100%; overflow: hidden; border-radius: 20px;
+  background: #fff; border: 6px solid #fff; box-shadow: 0 8px 0 rgba(0,0,0,.35); position: relative; }
+.zoombox img { width: 100%; height: 100%; object-fit: contain; transition: transform .8s cubic-bezier(.2,.8,.2,1), filter .8s; display: block; }
+.zoombox img.pixelated { image-rendering: pixelated; }
+.zoom-btn { position: absolute; left: 0; bottom: 0; font-family: "Lilita One", sans-serif; font-size: clamp(14px, 3vmin, 28px);
+  background: #ec4899; padding: .3em .8em; border-radius: 14px; box-shadow: 0 4px 0 #9d174d; }
+
+/* musikk */
+.music-stage { display: flex; flex-direction: column; align-items: center; gap: 2vmin; }
+.play-btn { width: clamp(90px, 24vmin, 240px); aspect-ratio: 1; border-radius: 50%; background: #1db954;
+  font-size: clamp(40px, 11vmin, 110px); box-shadow: 0 8px 0 #15803d; display: flex; align-items: center; justify-content: center; }
+.play-btn:active { transform: translateY(4px); box-shadow: 0 4px 0 #15803d; }
+.eq { display: flex; gap: 6px; height: clamp(30px, 8vmin, 80px); align-items: flex-end; }
+.eq span { width: clamp(8px, 1.6vmin, 16px); background: #1db954; border-radius: 4px; height: 20%; }
+.playing .eq span { animation: eq .8s ease-in-out infinite alternate; }
+.eq span:nth-child(2) { animation-delay: -.2s !important; } .eq span:nth-child(3) { animation-delay: -.5s !important; }
+.eq span:nth-child(4) { animation-delay: -.1s !important; } .eq span:nth-child(5) { animation-delay: -.7s !important; }
+@keyframes eq { from { height: 15%; } to { height: 100%; } }
+
+#spotifyWrap { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(env(safe-area-inset-bottom) + 76px);
+  width: min(420px, 92vw); height: 80px; z-index: 20; border-radius: 12px; overflow: hidden; visibility: hidden; }
+body.music-mode #spotifyWrap { visibility: visible; }
+#spotifyEmbed, #spotifyWrap iframe { width: 100%; height: 80px; border: 0; display: block; }
+#spotifyMask { position: absolute; left: 0; top: 0; bottom: 0; right: 52px; background: #14b8a6;
+  display: flex; align-items: center; justify-content: center; font-family: "Lilita One", sans-serif; font-size: 20px; transition: opacity .4s; }
+body.music-revealed #spotifyMask { opacity: 0; pointer-events: none; }
+body.music-mode .answers { margin-bottom: 92px; }
+
+/* ---------- kontroller ---------- */
+#controls { display: flex; gap: 10px; padding: 8px 14px 10px; }
+#controls[hidden] { display: none; }
+.ctl { background: rgba(255,255,255,.12); border-radius: 14px; padding: 10px 16px; font-size: clamp(18px, 3vmin, 28px); font-weight: 900; }
+.ctl:active { background: rgba(255,255,255,.25); }
+.ctl.next { margin-left: auto; background: #6366f1; box-shadow: 0 4px 0 #3730a3; padding: 10px 26px; }
+.ctl.next.pulse { animation: pulse 1.2s infinite; }
+@keyframes pulse { 50% { transform: scale(1.06); background: #818cf8; } }
+
+/* meny */
+.menu { position: fixed; inset: 0; background: rgba(5,8,25,.92); z-index: 40; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 20px; }
+.menu .score-edit { display: flex; align-items: center; gap: 16px; font-size: 28px; font-family: "Lilita One", sans-serif; }
+.menu .score-edit button { width: 56px; height: 56px; border-radius: 50%; background: #475569; font-size: 30px; }
+.menu .jump { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; max-width: 900px; }
+.menu .jump button { background: var(--round); border-radius: 12px; padding: 8px 14px; font-weight: 900; }
+
+/* ---------- liggende skjerm (TV) ---------- */
+@media (orientation: landscape) {
+  .question.has-media { grid-template-columns: 1fr 1.25fr; grid-template-rows: auto 1fr; grid-template-areas: "q q" "media answers"; }
+  .question.has-media .media { justify-content: flex-start; }
+  .question.has-media .answers { grid-template-columns: 1fr; align-content: center; }
+  .question.has-media .ans { min-height: clamp(44px, 14vmin, 120px); }
+  .question.no-media { grid-template-columns: auto 1fr; grid-template-rows: auto 1fr; grid-template-areas: "q q" "timer answers"; align-items: center; }
+  .question.no-media .timer-area { padding: 0 2vw; }
+  body.music-mode .answers { margin-bottom: 0; }
+  #spotifyWrap { left: 14px; transform: none; width: min(380px, 40vw); bottom: calc(env(safe-area-inset-bottom) + 70px); }
+}
+@media (orientation: portrait) {
+  .question.no-media .answers { grid-template-columns: 1fr; }
+}
+
+/* Feiring ved riktig svar */
+.cheer { position: fixed; inset: 0; display: grid; place-items: center; pointer-events: none; z-index: 60; text-align: center; }
+.cheer > div { font-family: "Lilita One", sans-serif; font-size: clamp(56px, 17vmin, 190px); line-height: 1; color: #fff;
+  -webkit-text-stroke: .03em rgba(0,0,0,.35); text-shadow: 0 0 .25em var(--round, #6366f1), 0 0 .6em #facc15, 0 .08em 0 rgba(0,0,0,.4);
+  animation: cheer 1.65s cubic-bezier(.2,.9,.3,1.3) forwards; }
+.cheer small { display: block; font-size: .36em; margin-top: .15em; color: #fde047; }
+@keyframes cheer {
+  0% { transform: scale(.1) rotate(-14deg); opacity: 0; }
+  14% { transform: scale(1.2) rotate(4deg); opacity: 1; }
+  26% { transform: scale(.95) rotate(-2deg); }
+  36%, 72% { transform: scale(1) rotate(0); opacity: 1; }
+  100% { transform: scale(1.5); opacity: 0; }
+}
+.flash { position: fixed; inset: 0; pointer-events: none; z-index: 49; background: radial-gradient(circle at 50% 55%, rgba(255,255,255,.55), rgba(250,204,21,.15) 45%, transparent 75%); animation: flash .55s ease-out forwards; }
+@keyframes flash { to { opacity: 0; } }
+.qtext { cursor: pointer; }
