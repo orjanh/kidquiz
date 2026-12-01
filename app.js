@@ -17,11 +17,11 @@
   let state = load() || fresh();
   let resumePos = state.pos || 0;
   state.pos = 0;
-  function fresh() { return { pos: 0, answers: {}, bonus: 0 }; }
+  function fresh() { return { pos: 0, answers: {} }; }
   function load() { try { return JSON.parse(localStorage.getItem(STORE)); } catch { return null; } }
   function save() { try { localStorage.setItem(STORE, JSON.stringify(state)); } catch {} }
   // Svarene lagres som originalindeks; 0 er alltid riktig svar.
-  const score = () => Object.values(state.answers).filter((v) => v === 0).length + (state.bonus || 0);
+  const score = () => Object.values(state.answers).filter((v) => v === 0).length;
 
   function shuffledOrder(key, n) {
     let h = 2166136261;
@@ -674,7 +674,6 @@
     m.className = "menu";
     m.innerHTML = `
       <h2 class="display" style="margin:0">Meny</h2>
-      <div class="score-edit"><button data-d="-1">−</button><span>⭐ ${score()}</span><button data-d="1">+</button></div>
       ${st.kind === "q" && st.key in state.answers ? '<button class="btn-big secondary" id="undo">↩ Angre svaret på dette spørsmålet</button>' : ""}
       <div class="jump">${QUIZ.rounds.map((r, i) => `<button style="--round:${r.color}" data-r="${i}">${r.emoji} ${r.name}</button>`).join("")}</div>
       <div class="row">
@@ -682,10 +681,6 @@
         <button class="btn-big" id="close">Lukk</button>
       </div>`;
     document.body.appendChild(m);
-    m.querySelectorAll(".score-edit button").forEach((b) => (b.onclick = () => {
-      state.bonus = (state.bonus || 0) + +b.dataset.d; save(); updateScore(true);
-      $(".score-edit span", m).textContent = `⭐ ${score()}`;
-    }));
     m.querySelectorAll(".jump button").forEach((b) => (b.onclick = () => go(steps.findIndex((s) => s.kind === "round" && s.ri === +b.dataset.r))));
     const undo = $("#undo", m);
     if (undo) undo.onclick = () => { delete state.answers[st.key]; save(); go(state.pos); };

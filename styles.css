@@ -156,8 +156,6 @@ body.music-mode .answers { margin-bottom: 92px; }
 
 /* meny */
 .menu { position: fixed; inset: 0; background: rgba(5,8,25,.92); z-index: 40; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 20px; }
-.menu .score-edit { display: flex; align-items: center; gap: 16px; font-size: 28px; font-family: "Lilita One", sans-serif; }
-.menu .score-edit button { width: 56px; height: 56px; border-radius: 50%; background: #475569; font-size: 30px; }
 .menu .jump { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; max-width: 900px; }
 .menu .jump button { background: var(--round); border-radius: 12px; padding: 8px 14px; font-weight: 900; }
 
