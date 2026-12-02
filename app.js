@@ -14,14 +14,11 @@
   steps.push({ kind: "end" });
   const TOTAL = qCount;
 
-  let state = load() || fresh();
-  let resumePos = state.pos || 0;
-  state.pos = 0;
-  function fresh() { return { pos: 0, answers: {} }; }
-  function load() { try { return JSON.parse(localStorage.getItem(STORE)); } catch { return null; } }
-  function save() { try { localStorage.setItem(STORE, JSON.stringify(state)); } catch {} }
+  let state = fresh();
+  function fresh() { return { pos: 0, answers: {}, guesses: {} }; }
   // Svarene lagres som originalindeks; 0 er alltid riktig svar.
   const score = () => Object.values(state.answers).filter((v) => v === 0).length;
+  const isZoomQuestion = (q) => q.type === "image" && !q.fullImage;
 
   function shuffledOrder(key, n) {
     let h = 2166136261;
@@ -37,35 +34,61 @@
 
   // ---------------------------------------------------------------- lyd
   const Sound = (() => {
-    let ctx, master, bgGain, padBus, delayIn, noiseBuf, intervalId, nextTime = 0, step = 0, playing = false, wanted = false;
+    let ctx, master, bgGain, padBus, delayIn, delayNode, noiseBuf, intervalId;
+    let nextTime = 0, step = 0, songIndex = 0, playing = false, wanted = false;
+    let active = document.visibilityState === "visible";
     let enabled = localStorage.getItem(STORE + "-bg") !== "off";
-    const BPM = 128, SIXTEENTH = 60 / BPM / 4, BAR = SIXTEENTH * 16, BARS = 32;
+    const BARS = 32;
+    const musicVoices = new Map();
     const mf = (m) => 440 * Math.pow(2, (m - 69) / 12);
     const _ = null;
-    // Am – F – C – G
-    const PAD = [[57, 60, 64], [53, 57, 60], [55, 60, 64], [55, 59, 62]];
-    const BASS = [45, 41, 48, 43];
-    const ARP = [[69, 72, 76, 81], [65, 69, 72, 77], [67, 72, 76, 79], [67, 71, 74, 79]];
-    const ARP_PAT = [0, 1, 2, 3, 1, 2, 3, 2, 0, 1, 2, 3, 2, 3, 1, 3];
-    const LEAD = [
-      81,_,_,79,_,_,76,_,_,_,79,_,76,_,74,_,
-      72,_,_,74,_,_,76,_,_,_,72,_,69,_,_,_,
-      72,_,_,74,_,_,76,_,_,_,79,_,81,_,79,_,
-      79,_,_,_,74,_,_,_,71,_,74,_,79,_,_,_,
-      81,_,_,79,_,_,76,_,_,_,79,_,76,_,74,_,
-      72,_,_,74,_,_,76,_,_,_,77,_,76,_,74,_,
-      72,_,_,_,76,_,79,_,84,_,_,_,83,_,_,_,
-      79,_,_,_,_,_,_,_,74,_,76,_,79,_,83,_,
+    const SONGS = [
+      {
+        name: "Bursdagsbeat", bpm: 128,
+        pad: [[57, 60, 64], [53, 57, 60], [55, 60, 64], [55, 59, 62]],
+        bass: [45, 41, 48, 43],
+        arp: [[69, 72, 76, 81], [65, 69, 72, 77], [67, 72, 76, 79], [67, 71, 74, 79]],
+        lead: [
+          81,_,_,79,_,_,76,_,_,_,79,_,76,_,74,_,
+          72,_,_,74,_,_,76,_,_,_,72,_,69,_,_,_,
+          72,_,_,74,_,_,76,_,_,_,79,_,81,_,79,_,
+          79,_,_,_,74,_,_,_,71,_,74,_,79,_,_,_,
+          81,_,_,79,_,_,76,_,_,_,79,_,76,_,74,_,
+          72,_,_,74,_,_,76,_,_,_,77,_,76,_,74,_,
+          72,_,_,_,76,_,79,_,84,_,_,_,83,_,_,_,
+          79,_,_,_,_,_,_,_,74,_,76,_,79,_,83,_,
+        ],
+      },
+      {
+        // Griegs melodi fra 1875 er falt i det fri; lydene og arrangementet lages her.
+        name: "Dovregubbens hall – spillremiks", bpm: 138, leadFromStart: true,
+        pad: [[59, 62, 66], [59, 62, 66], [59, 62, 66], [62, 66, 69]],
+        bass: [47, 47, 47, 50],
+        arp: [[71, 74, 78, 83], [71, 74, 78, 83], [71, 74, 78, 83], [74, 78, 81, 86]],
+        lead: [
+          71,_,73,_,74,_,76,_,78,_,74,_,78,_,_,_,
+          77,_,73,_,77,_,_,_,76,_,72,_,76,_,_,_,
+          71,_,73,_,74,_,76,_,78,_,74,_,78,_,83,_,
+          81,_,78,_,74,_,78,_,81,_,_,_,_,_,_,_,
+        ],
+      },
     ];
-    const LEAD_LEN = LEAD.map((m, i) => {
-      if (m == null) return 0;
-      let n = 1;
-      while (n < 6 && LEAD[(i + n) % LEAD.length] == null) n++;
-      return n;
+    const ARP_PAT = [0, 1, 2, 3, 1, 2, 3, 2, 0, 1, 2, 3, 2, 3, 1, 3];
+    SONGS.forEach((song) => {
+      song.leadLengths = song.lead.map((m, i) => {
+        if (m == null) return 0;
+        let n = 1;
+        while (n < 6 && song.lead[(i + n) % song.lead.length] == null) n++;
+        return n;
+      });
     });
+    const stepDuration = () => 60 / SONGS[songIndex].bpm / 4;
+    const isActive = () => active && document.visibilityState === "visible";
 
     function ensure() {
-      try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch {}
+      if (!isActive()) return false;
+      try { if (navigator.audioSession) navigator.audioSession.type = "playback"; }
+      catch (error) { console.warn("Kunne ikke velge lydmodus for avspilling.", error); }
       if (!ctx) {
         const AC = window.AudioContext || window.webkitAudioContext;
         if (!AC) return false;
@@ -77,16 +100,23 @@
         bgGain = ctx.createGain(); bgGain.gain.value = 0; bgGain.connect(master);
         padBus = ctx.createGain(); padBus.connect(bgGain);
         delayIn = ctx.createGain();
-        const dl = ctx.createDelay(1), fb = ctx.createGain(), wet = ctx.createGain(), lp = ctx.createBiquadFilter();
-        dl.delayTime.value = SIXTEENTH * 3; fb.gain.value = 0.38; wet.gain.value = 0.5;
+        delayNode = ctx.createDelay(1);
+        const fb = ctx.createGain(), wet = ctx.createGain(), lp = ctx.createBiquadFilter();
+        delayNode.delayTime.value = stepDuration() * 3; fb.gain.value = 0.38; wet.gain.value = 0.5;
         lp.type = "lowpass"; lp.frequency.value = 2800;
-        delayIn.connect(dl); dl.connect(lp); lp.connect(fb); fb.connect(dl); lp.connect(wet); wet.connect(bgGain);
+        delayIn.connect(delayNode); delayNode.connect(lp); lp.connect(fb); fb.connect(delayNode); lp.connect(wet); wet.connect(bgGain);
         noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 1, ctx.sampleRate);
         const d = noiseBuf.getChannelData(0);
         for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
       }
-      if (ctx.state !== "running") ctx.resume();
+      if (ctx.state !== "running") ctx.resume().catch((error) => console.error("Kunne ikke starte lyden.", error));
       return true;
+    }
+
+    function rememberMusicVoice(source, gain, dest) {
+      if (dest !== bgGain && dest !== padBus) return;
+      musicVoices.set(source, gain);
+      source.addEventListener("ended", () => musicVoices.delete(source), { once: true });
     }
 
     function tone(freq, t, dur, { type = "square", vol = 0.2, dest = master, slideTo, detune = 0, cutoff = 0, cutoffEnd, q = 1, attack = 0.005, send = 0 } = {}) {
@@ -109,6 +139,7 @@
       node.connect(g).connect(dest);
       if (send) { const s = ctx.createGain(); s.gain.value = send; g.connect(s).connect(delayIn); }
       o.start(t); o.stop(t + dur + attack + 0.05);
+      rememberMusicVoice(o, g, dest);
     }
     function noise(t, dur, vol, dest = master, freq = 6000, { type = "highpass", freqEnd, q = 1, attack = 0.001 } = {}) {
       const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
@@ -121,6 +152,7 @@
       g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
       s.connect(f).connect(g).connect(dest);
       s.start(t, Math.random() * 0.5); s.stop(t + dur + 0.02);
+      rememberMusicVoice(s, g, dest);
     }
 
     const drum = {
@@ -142,6 +174,8 @@
     };
 
     function playStep(s, t) {
+      const song = SONGS[songIndex];
+      const SIXTEENTH = stepDuration(), BAR = SIXTEENTH * 16;
       const i = s % 16, barAbs = Math.floor(s / 16), bar = barAbs % 4;
       const section = Math.floor(barAbs / 8) % 4; // 0 groove, 1 + melodi, 2 breakdown, 3 drop
       const barInSec = barAbs % 8;
@@ -161,7 +195,7 @@
         drum.kick(t, 0.5);
       }
 
-      const root = BASS[bar];
+      const root = song.bass[bar] + (song.leadFromStart && i % 8 >= 4 ? 7 : 0);
       if (drums) {
         if (i % 4 === 2) tone(mf(root), t, SIXTEENTH * 1.7, { type: "sawtooth", vol: 0.22, dest: bgGain, cutoff: 1400, cutoffEnd: 250, q: 6 });
         if (i % 4 === 3 && section === 3) tone(mf(root + 12), t, SIXTEENTH * 0.9, { type: "sawtooth", vol: 0.12, dest: bgGain, cutoff: 1800, cutoffEnd: 300, q: 6 });
@@ -169,17 +203,17 @@
       }
 
       const arpCut = section === 0 ? 700 + barInSec * 450 : section === 2 ? 1500 : 3800;
-      tone(mf(ARP[bar][ARP_PAT[i]]), t, SIXTEENTH * 0.9, { type: "square", vol: section === 2 ? 0.035 : 0.045, dest: bgGain, cutoff: arpCut, q: 3, send: 0.35 });
+      tone(mf(song.arp[bar][ARP_PAT[i]]), t, SIXTEENTH * 0.9, { type: song.leadFromStart ? "triangle" : "square", vol: section === 2 ? 0.035 : 0.045, dest: bgGain, cutoff: arpCut, q: 3, send: 0.35 });
 
       if (i === 0 && section > 0) {
-        PAD[bar].forEach((m) => [-12, 12].forEach((dt) =>
+        song.pad[bar].forEach((m) => [-12, 12].forEach((dt) =>
           tone(mf(m), t, BAR * 0.98, { type: "sawtooth", vol: section === 2 ? 0.035 : 0.022, dest: padBus, detune: dt, cutoff: section === 2 ? 1100 : 2000, attack: section === 2 ? 0.4 : 0.03 })));
       }
 
-      if (section === 1 || section === 3 || (section === 2 && barInSec < 7)) {
-        const li = (barAbs % 8) * 16 + i, m = LEAD[li];
+      if ((section === 0 && song.leadFromStart) || section === 1 || section === 3 || (section === 2 && barInSec < 7)) {
+        const li = s % song.lead.length, m = song.lead[li];
         if (m != null) {
-          const dur = SIXTEENTH * LEAD_LEN[li] * 0.92;
+          const dur = SIXTEENTH * song.leadLengths[li] * 0.92;
           const shift = section === 2 ? -12 : 0;
           tone(mf(m + shift), t, dur, { type: "square", vol: 0.055, dest: bgGain, cutoff: 3200, send: 0.3 });
           tone(mf(m + shift), t, dur, { type: "sawtooth", vol: 0.035, dest: bgGain, detune: 9, cutoff: 3200, send: 0.2 });
@@ -188,9 +222,10 @@
       }
     }
     function schedule() {
+      if (!playing || !isActive()) return;
       while (nextTime < ctx.currentTime + 0.2) {
         playStep(step, nextTime);
-        nextTime += SIXTEENTH;
+        nextTime += stepDuration();
         step = (step + 1) % (BARS * 16);
       }
     }
@@ -199,6 +234,9 @@
       playing = true;
       clearInterval(intervalId);
       nextTime = ctx.currentTime + 0.08;
+      delayNode.delayTime.setValueAtTime(stepDuration() * 3, ctx.currentTime);
+      padBus.gain.cancelScheduledValues(ctx.currentTime);
+      padBus.gain.setValueAtTime(1, ctx.currentTime);
       bgGain.gain.cancelScheduledValues(ctx.currentTime);
       bgGain.gain.setTargetAtTime(0.32, ctx.currentTime, 0.5);
       intervalId = setInterval(schedule, 50);
@@ -207,12 +245,16 @@
     function stop() {
       if (!playing) return;
       playing = false;
+      clearInterval(intervalId);
       bgGain.gain.cancelScheduledValues(ctx.currentTime);
       bgGain.gain.setTargetAtTime(0, ctx.currentTime, 0.12);
-      const id = intervalId;
-      setTimeout(() => { if (!playing) clearInterval(id); }, 700);
+      for (const [source, gain] of musicVoices) {
+        gain.gain.cancelScheduledValues(ctx.currentTime);
+        gain.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.01);
+      }
+      musicVoices.clear();
     }
-    function sync() { (wanted && enabled) ? start() : stop(); }
+    function sync() { (wanted && enabled && isActive()) ? start() : stop(); }
 
     const sfx = {
       correct() { const t = ctx.currentTime; [72, 76, 79, 84].forEach((m, k) => tone(mf(m), t + k * 0.08, 0.25, { type: "square", vol: 0.18 })); tone(mf(88), t + 0.32, 0.5, { type: "triangle", vol: 0.25 }); },
@@ -221,7 +263,6 @@
       timeup() { const t = ctx.currentTime; [0, 0.18, 0.36].forEach((d) => tone(330, t + d, 0.14, { type: "square", vol: 0.15 })); tone(220, t + 0.54, 0.5, { type: "square", vol: 0.15 }); },
       whoosh() { const t = ctx.currentTime; tone(200, t, 0.35, { type: "triangle", vol: 0.2, slideTo: 1200 }); noise(t, 0.35, 0.15, master, 3000); },
       fanfare() { const t = ctx.currentTime; [[67, 0], [67, 0.15], [67, 0.3], [72, 0.45]].forEach(([m, d]) => tone(mf(m), t + d, d === 0.45 ? 0.9 : 0.12, { type: "square", vol: 0.18 })); [76, 79, 84].forEach((m) => tone(mf(m), t + 0.45, 0.9, { type: "triangle", vol: 0.12 })); },
-      zoom() { tone(400, ctx.currentTime, 0.2, { type: "triangle", vol: 0.15, slideTo: 900 }); },
       launch() {
         const t = ctx.currentTime;
         tone(600 + Math.random() * 300, t, 0.55, { type: "sine", vol: 0.05, slideTo: 2200 });
@@ -237,10 +278,30 @@
 
     return {
       ensure,
+      selectRound(index) {
+        const nextSong = index % SONGS.length;
+        if (nextSong === songIndex) return;
+        stop();
+        songIndex = nextSong;
+        step = 0;
+      },
+      setActive(value) {
+        active = value;
+        if (ctx) master.gain.setValueAtTime(isActive() ? 0.9 : 0, ctx.currentTime);
+        if (value) { if (ctx) sync(); }
+        else {
+          stop();
+          if (ctx && ctx.state !== "suspended" && ctx.state !== "closed") {
+            ctx.suspend().catch((error) => console.error("Kunne ikke sette lyden på pause.", error));
+          }
+        }
+      },
       play(name) { if (ensure()) sfx[name](); },
       want(v) { wanted = v; if (ctx) sync(); },
       toggle() { enabled = !enabled; localStorage.setItem(STORE + "-bg", enabled ? "on" : "off"); ensure(); sync(); return enabled; },
       get enabled() { return enabled; },
+      get active() { return isActive(); },
+      get songName() { return SONGS[songIndex].name; },
     };
   })();
 
@@ -368,7 +429,7 @@
   })();
 
   // ---------------------------------------------------------------- nedtelling
-  let timer = null;
+  let timer = null, pausedTimer = null;
   function createTimer(seconds, { autostart = true } = {}) {
     const C = 2 * Math.PI * 45;
     const el = document.createElement("div");
@@ -388,13 +449,13 @@
     }
     function loop(now) {
       if (!t.running) return;
-      t.left = Math.max(0, t.left - (now - t.last) / 1000);
+      t.left = Math.max(0, t.left - Math.max(0, now - t.last) / 1000);
       t.last = now;
       draw();
       if (t.left <= 0) { t.running = false; t.done = true; el.classList.add("done"); el.classList.remove("paused"); sec.textContent = "Tid!"; Sound.play("timeup"); return; }
       t.raf = requestAnimationFrame(loop);
     }
-    t.start = () => { if (t.running || t.done) return; t.running = true; t.last = performance.now(); el.classList.remove("paused"); t.raf = requestAnimationFrame(loop); };
+    t.start = () => { if (t.running || t.done || !Sound.active) return; t.running = true; t.last = performance.now(); el.classList.remove("paused"); t.raf = requestAnimationFrame(loop); };
     t.pause = () => { t.running = false; cancelAnimationFrame(t.raf); if (!t.done) el.classList.add("paused"); };
     t.stop = () => { t.running = false; cancelAnimationFrame(t.raf); };
     el.addEventListener("click", () => (t.running ? t.pause() : t.start()));
@@ -404,7 +465,7 @@
   }
 
   // ---------------------------------------------------------------- Spotify
-  let spotify = null, spotifyUri = null, pendingUri = null, onSpotifyPlay = null;
+  let spotify = null, spotifyUri = null, pendingUri = null, onSpotifyPlay = null, spotifyPlaying = false;
   window.onSpotifyIframeApiReady = (API) => {
     const first = steps.find((s) => s.q && s.q.type === "music");
     const uri = pendingUri || (first ? "spotify:track:" + first.q.track : undefined);
@@ -412,12 +473,16 @@
       spotify = c; spotifyUri = uri;
       c.addListener("playback_update", (e) => {
         const isPlaying = !e.data.isPaused && !e.data.isBuffering;
-        document.body.classList.toggle("sp-playing", isPlaying);
         const stage = $(".music-stage");
+        if (isPlaying && (!Sound.active || !stage)) { spotifyPause(); return; }
+        const started = isPlaying && !spotifyPlaying;
+        spotifyPlaying = isPlaying;
+        document.body.classList.toggle("sp-playing", isPlaying);
         if (stage) stage.classList.toggle("playing", isPlaying);
         const btn = $(".play-btn");
         if (btn) btn.textContent = e.data.isPaused ? "▶" : "⏸";
         if (isPlaying && onSpotifyPlay) { const f = onSpotifyPlay; onSpotifyPlay = null; f(); }
+        if (started && pausedTimer && pausedTimer === timer) { pausedTimer = null; timer.start(); }
       });
       if (pendingUri && pendingUri !== spotifyUri) { c.loadUri(pendingUri); spotifyUri = pendingUri; }
     });
@@ -427,19 +492,48 @@
     pendingUri = uri;
     if (spotify && spotifyUri !== uri) { spotify.loadUri(uri); spotifyUri = uri; }
   }
-  function spotifyPause() { if (spotify) try { spotify.pause(); } catch {} }
+  function spotifyPause() {
+    if (spotify) {
+      try { spotify.pause(); }
+      catch (error) { console.error("Kunne ikke sette Spotify på pause.", error); }
+    }
+  }
 
   // ---------------------------------------------------------------- skjermlås
   let wakeLock = null;
   async function keepAwake() {
-    try { if ("wakeLock" in navigator && document.visibilityState === "visible") wakeLock = await navigator.wakeLock.request("screen"); } catch {}
+    try { if ("wakeLock" in navigator && Sound.active) wakeLock = await navigator.wakeLock.request("screen"); }
+    catch (error) { console.warn("Kunne ikke holde skjermen våken.", error); }
   }
-  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && state.pos > 0) keepAwake(); });
+  function pauseApp() {
+    if (timer && timer.running) pausedTimer = timer;
+    if (timer) timer.pause();
+    Sound.setActive(false);
+    if (spotifyPlaying) spotifyPause();
+    if (wakeLock) {
+      const lock = wakeLock;
+      wakeLock = null;
+      lock.release().catch((error) => console.warn("Kunne ikke frigjøre skjermlåsen.", error));
+    }
+  }
+  function resumeApp() {
+    Sound.setActive(document.visibilityState === "visible");
+    if (!Sound.active) return;
+    if (pausedTimer && pausedTimer === timer && steps[state.pos].q?.type !== "music") { pausedTimer.start(); pausedTimer = null; }
+    if (state.pos > 0) keepAwake();
+  }
+  document.addEventListener("visibilitychange", () => document.visibilityState === "visible" ? resumeApp() : pauseApp());
+  addEventListener("pagehide", pauseApp);
+  addEventListener("pageshow", (event) => {
+    if (event.persisted) { state = fresh(); go(0); }
+    resumeApp();
+  });
 
   // ---------------------------------------------------------------- navigasjon
   function cleanup() {
     const c = $(".cheer"); if (c) c.remove();
     if (timer) { timer.stop(); timer = null; }
+    pausedTimer = null;
     onSpotifyPlay = null;
     if (document.body.classList.contains("music-mode")) spotifyPause();
     document.body.classList.remove("music-mode", "music-revealed", "sp-playing");
@@ -449,7 +543,6 @@
   function go(pos) {
     cleanup();
     state.pos = Math.max(0, Math.min(steps.length - 1, pos));
-    if (state.pos > 0) { resumePos = state.pos; save(); }
     render();
   }
   const next = () => go(state.pos + 1);
@@ -462,10 +555,12 @@
 
   function render() {
     const st = steps[state.pos];
+    if (st.round) Sound.selectRound(st.ri);
     const inQuiz = st.kind !== "start";
     $("#topbar").hidden = !inQuiz;
     $("#controls").hidden = !inQuiz;
     $("#btnSound").textContent = Sound.enabled ? "🔊" : "🔇";
+    $("#btnSound").title = Sound.songName;
     updateScore();
     const round = st.round;
     document.documentElement.style.setProperty("--round", round ? round.color : "#6366f1");
@@ -477,26 +572,22 @@
 
   function renderStart() {
     Sound.want(false);
-    const resumable = resumePos > 0 || Object.keys(state.answers).length > 0;
     screen.innerHTML = `
       <div class="center">
         <div class="big-emoji">🎂</div>
         <h1 class="title">Elias 9 år!</h1>
         <p class="subtitle">Den store bursdagsquizen ⚽ ⛏️ ⚡ 🦆</p>
         <div class="row">
-          <button class="btn-big" id="go">${resumable ? "Fortsett ▶" : "Start quizen ▶"}</button>
-          ${resumable ? '<button class="btn-big secondary" id="restart">Start på nytt</button>' : ""}
+          <button class="btn-big" id="go">Start quizen ▶</button>
         </div>
         <p class="hint">Tips: Snu iPhonen på tvers og velg <b>Skjermspeiling</b> i Kontrollsenter for å vise quizen på TV-en. Lyden følger med til TV-en.</p>
       </div>`;
-    const begin = (fromStart) => {
+    $("#go").onclick = () => {
       Sound.ensure();
       keepAwake();
-      if (fromStart) { state = fresh(); resumePos = 0; }
-      go(resumePos || 1);
+      state = fresh();
+      go(1);
     };
-    $("#go").onclick = () => begin(!resumable);
-    if (resumable) $("#restart").onclick = () => { if (confirm("Starte quizen på nytt og nullstille poengene?")) begin(true); };
   }
 
   function renderRound(st) {
@@ -517,10 +608,11 @@
   function renderQuestion(st) {
     const q = st.q, type = q.type || "text";
     const answered = st.key in state.answers;
+    const guesses = state.guesses[st.key] || [];
     const order = shuffledOrder(st.key, q.a.length);
     const wrap = document.createElement("div");
     wrap.className = `question ${type === "text" ? "no-media" : "has-media"}${answered ? " answered" : ""}`;
-    wrap.innerHTML = `<h2 class="qtext">${q.q}</h2>`;
+    wrap.innerHTML = `<h2 class="qtext">${q.q}</h2><p class="fact" role="status" hidden></p>`;
 
     const seconds = (QUIZ.timers && QUIZ.timers[type]) || 20;
     let slot;
@@ -531,7 +623,7 @@
     } else {
       slot = document.createElement("div"); slot.className = "media";
       wrap.appendChild(slot);
-      if (type === "image") renderImage(q, slot, answered, seconds);
+      if (type === "image") renderImage(q, slot, answered, seconds, guesses.filter((g) => g !== 0).length);
       if (type === "music") renderMusic(q, slot, answered, seconds);
     }
 
@@ -542,41 +634,46 @@
       b.className = "ans";
       b.innerHTML = `<span class="shape">${SHAPES[pos]}</span><span>${q.a[orig]}</span>`;
       b.dataset.orig = orig;
+      if (!answered && guesses.includes(orig)) { b.disabled = true; b.classList.add("wrong"); }
       b.onclick = () => choose(st, orig, wrap, slot);
       answersEl.appendChild(b);
     });
     wrap.appendChild(answersEl);
     screen.appendChild(wrap);
     if (answered) showResult(st, state.answers[st.key], wrap, slot, false);
+    else if (guesses.length) showFeedback(wrap, "Ikke helt! Se litt mer av bildet og prøv igjen.");
     Sound.want(type !== "music");
     if (!answered && type !== "music" && timer) timer.start();
   }
 
-  function renderImage(q, slot, answered, seconds) {
-    const zooms = [10, 6, 3.5, 2, 1];
-    const filters = ["grayscale(1) contrast(1.3) blur(1px)", "grayscale(1)", "grayscale(.5)", "none", "none"];
-    let level = answered ? zooms.length - 1 : 0;
+  function renderImage(q, slot, answered, seconds, wrongGuesses) {
+    const zooms = [10, 8, 6, 4, 1];
+    const filters = ["grayscale(1) contrast(1.3) blur(1px)", "grayscale(.8)", "grayscale(.4)", "none", "none"];
+    let level = answered || q.fullImage ? zooms.length - 1 : Math.min(wrongGuesses, zooms.length - 2);
     const box = document.createElement("div");
     box.className = "zoombox";
     const img = document.createElement("img");
     img.src = q.img; img.alt = "";
     img.referrerPolicy = "no-referrer";
+    img.addEventListener("error", () => {
+      console.error("Bildet kunne ikke lastes:", q.img);
+      const error = document.createElement("p");
+      error.className = "image-error";
+      error.textContent = "Bildet kunne ikke lastes. Gå videre til neste spørsmål.";
+      box.replaceChildren(error);
+    }, { once: true });
     if (q.pixelated) img.classList.add("pixelated");
     const [fx, fy] = q.focus || [50, 50];
     img.style.transformOrigin = `${fx}% ${fy}%`;
-    const zb = document.createElement("button");
-    zb.className = "zoom-btn";
     const apply = () => {
       img.style.transform = `scale(${zooms[level]})`;
       img.style.filter = filters[level];
-      zb.textContent = `🔍 Zoom ut (${zooms.length - 1 - level})`;
     };
     apply();
     box.appendChild(img);
-    zb.onclick = () => { level = Math.min(level + 1, zooms.length - 1); apply(); Sound.play("zoom"); if (level === zooms.length - 1) zb.remove(); };
-    if (!answered) box.appendChild(zb);
     slot.appendChild(box);
-    slot.revealAll = () => { level = zooms.length - 1; apply(); zb.remove(); };
+    slot.revealHint = () => { level = Math.min(level + 1, zooms.length - 2); apply(); };
+    slot.revealAll = () => { level = zooms.length - 1; apply(); };
     if (!answered) { timer = createTimer(seconds, { autostart: false }); slot.appendChild(timer.el); }
   }
 
@@ -605,11 +702,30 @@
 
   function choose(st, orig, wrap, slot) {
     if (st.key in state.answers) return;
+    if (isZoomQuestion(st.q)) {
+      const guesses = state.guesses[st.key] || (state.guesses[st.key] = []);
+      if (guesses.includes(orig)) return;
+      guesses.push(orig);
+      if (orig !== 0) {
+        const button = $(`.ans[data-orig="${orig}"]`, wrap);
+        button.disabled = true;
+        button.classList.add("wrong");
+        slot.revealHint();
+        showFeedback(wrap, "Ikke helt! Se litt mer av bildet og prøv igjen.");
+        Sound.play("wrong");
+        return;
+      }
+    }
     state.answers[st.key] = orig;
-    save();
     if (timer) { timer.stop(); timer.el.remove(); timer = null; }
     onSpotifyPlay = null;
     showResult(st, orig, wrap, slot, true);
+  }
+
+  function showFeedback(wrap, text) {
+    const feedback = $(".fact", wrap);
+    feedback.textContent = text;
+    feedback.hidden = !text;
   }
 
   function showResult(st, orig, wrap, slot, live) {
@@ -617,6 +733,8 @@
     wrap.classList.add("answered");
     wrap.querySelectorAll(".ans").forEach((b) => {
       const o = +b.dataset.orig;
+      b.disabled = true;
+      b.classList.remove("correct", "wrong", "dim");
       if (o === 0) b.classList.add("correct");
       else if (o === orig) b.classList.add("wrong");
       else b.classList.add("dim");
@@ -626,13 +744,7 @@
     const ok = orig === 0;
     const msg = live ? (ok ? pick(["Riktig! 🎉", "Rått! 🔥", "Kjempebra! ⭐", "Mååål! ⚽", "Rett svar! 💎"]) : "Nesten! 😅") : "";
     const text = [msg, q.fact].filter(Boolean).join(" ");
-    if (text) {
-      const f = document.createElement("div");
-      f.className = "fact";
-      f.textContent = text;
-      if (q.type === "text" || !q.type) slot.appendChild(f);
-      else { f.style.cssText = "position:absolute;left:0;right:0;bottom:0;margin:auto;max-width:95%;background:rgba(11,16,38,.85)"; slot.appendChild(f); }
-    }
+    showFeedback(wrap, text);
     if (live) {
       if (ok) { Sound.play("correct"); Confetti.celebrate(streakAt(state.pos)); updateScore(true); }
       else Sound.play("wrong");
@@ -683,7 +795,7 @@
     document.body.appendChild(m);
     m.querySelectorAll(".jump button").forEach((b) => (b.onclick = () => go(steps.findIndex((s) => s.kind === "round" && s.ri === +b.dataset.r))));
     const undo = $("#undo", m);
-    if (undo) undo.onclick = () => { delete state.answers[st.key]; save(); go(state.pos); };
+    if (undo) undo.onclick = () => { delete state.answers[st.key]; delete state.guesses[st.key]; go(state.pos); };
     $("#home", m).onclick = () => go(0);
     $("#close", m).onclick = () => m.remove();
   }

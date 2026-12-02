@@ -70,10 +70,10 @@ h1, h2, .display { font-family: "Lilita One", "Nunito", sans-serif; font-weight:
 .round-card h2 { font-size: clamp(40px, 11vmin, 120px); margin: 0; color: var(--round); filter: drop-shadow(0 5px 0 rgba(0,0,0,.45)); }
 
 /* ---------- spørsmål ---------- */
-.question { flex: 1; min-height: 0; display: grid; gap: 1.6vmin;
-  grid-template-rows: auto 1fr auto; grid-template-areas: "q" "media" "answers"; }
-.question.no-media { grid-template-rows: auto 1fr auto; grid-template-areas: "q" "timer" "answers"; }
-.qtext { grid-area: q; text-align: center; font-size: clamp(20px, 5.2vmin, 60px); margin: 0; line-height: 1.15;
+.question { flex: 1; min-height: 0; display: grid; gap: 1.6vmin; grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto auto; grid-template-areas: "q" "media" "answers" "fact"; }
+.question.no-media { grid-template-areas: "q" "timer" "answers" "fact"; }
+.qtext { grid-area: q; text-align: center; font-size: clamp(26px, 6.8vmin, 76px); margin: 0; line-height: 1.15;
   font-family: "Lilita One", sans-serif; text-shadow: 0 3px 0 rgba(0,0,0,.4); }
 .media { grid-area: media; min-height: 0; display: flex; align-items: center; justify-content: center; position: relative; }
 .timer-area { grid-area: timer; display: flex; align-items: center; justify-content: center; }
@@ -86,6 +86,7 @@ h1, h2, .display { font-family: "Lilita One", "Nunito", sans-serif; font-weight:
   box-shadow: 0 6px 0 rgba(0,0,0,.35); transition: transform .1s, opacity .3s, filter .3s;
 }
 .ans:active { transform: translateY(3px); }
+.ans:disabled { cursor: default; color: inherit; -webkit-text-fill-color: currentColor; }
 .ans .shape { font-size: 1.1em; width: 1.3em; text-align: center; flex: none; opacity: .9; }
 .ans:nth-child(1) { background: #e11d48; }
 .ans:nth-child(2) { background: #2563eb; }
@@ -100,7 +101,8 @@ h1, h2, .display { font-family: "Lilita One", "Nunito", sans-serif; font-weight:
 @keyframes pop { 50% { transform: scale(1.06); } }
 @keyframes shake { 20%, 60% { transform: translateX(-10px); } 40%, 80% { transform: translateX(10px); } }
 
-.fact { text-align: center; font-size: clamp(15px, 3.4vmin, 34px); background: rgba(255,255,255,.12); border-radius: 14px; padding: .3em .8em; animation: pop .4s; }
+.fact { grid-area: fact; margin: 0; text-align: center; font-size: clamp(20px, 4.8vmin, 46px); line-height: 1.2;
+  background: rgba(255,255,255,.12); border-radius: 14px; padding: .3em .6em; animation: pop .4s; }
 
 /* timer */
 .timer { position: relative; width: clamp(80px, 20vmin, 200px); aspect-ratio: 1; cursor: pointer; }
@@ -121,8 +123,7 @@ h1, h2, .display { font-family: "Lilita One", "Nunito", sans-serif; font-weight:
   background: #fff; border: 6px solid #fff; box-shadow: 0 8px 0 rgba(0,0,0,.35); position: relative; }
 .zoombox img { width: 100%; height: 100%; object-fit: contain; transition: transform .8s cubic-bezier(.2,.8,.2,1), filter .8s; display: block; }
 .zoombox img.pixelated { image-rendering: pixelated; }
-.zoom-btn { position: absolute; left: 0; bottom: 0; font-family: "Lilita One", sans-serif; font-size: clamp(14px, 3vmin, 28px);
-  background: #ec4899; padding: .3em .8em; border-radius: 14px; box-shadow: 0 4px 0 #9d174d; }
+.image-error { margin: 0; padding: 1em; color: #0b1026; font-size: clamp(18px, 4vmin, 32px); }
 
 /* musikk */
 .music-stage { display: flex; flex-direction: column; align-items: center; gap: 2vmin; }
@@ -161,11 +162,12 @@ body.music-mode .answers { margin-bottom: 92px; }
 
 /* ---------- liggende skjerm (TV) ---------- */
 @media (orientation: landscape) {
-  .question.has-media { grid-template-columns: 1fr 1.25fr; grid-template-rows: auto 1fr; grid-template-areas: "q q" "media answers"; }
+  .question.has-media { grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); grid-template-rows: auto minmax(0, 1fr) auto; grid-template-areas: "q q" "media answers" "fact fact"; }
   .question.has-media .media { justify-content: flex-start; }
   .question.has-media .answers { grid-template-columns: 1fr; align-content: center; }
-  .question.has-media .ans { min-height: clamp(44px, 14vmin, 120px); }
-  .question.no-media { grid-template-columns: auto 1fr; grid-template-rows: auto 1fr; grid-template-areas: "q q" "timer answers"; align-items: center; }
+  .question.has-media .ans { min-height: clamp(44px, 11.5vmin, 112px); }
+  .question.has-media.answered .ans { min-height: clamp(32px, 9vmin, 96px); }
+  .question.no-media { grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; grid-template-areas: "q q" "timer answers" "fact fact"; align-items: center; }
   .question.no-media .timer-area { padding: 0 2vw; }
   body.music-mode .answers { margin-bottom: 0; }
   #spotifyWrap { left: 14px; transform: none; width: min(380px, 40vw); bottom: calc(env(safe-area-inset-bottom) + 70px); }
