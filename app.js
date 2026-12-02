@@ -460,7 +460,8 @@
       if (t.left <= 0) {
         t.running = false; t.done = true;
         el.classList.add("done"); el.classList.remove("paused"); sec.textContent = "Tid!";
-        if (onDone) onDone(); else Sound.play("timeup");
+        if (onDone) onDone();
+        else { Sound.play("timeup"); updateNext(); }
         return;
       }
       t.raf = requestAnimationFrame(loop);
@@ -601,7 +602,12 @@
     render();
     if (leavingBreak && state.pos > 0) keepAwake();
   }
-  const next = () => go(state.pos + 1);
+  function canGoNext() {
+    const st = steps[state.pos];
+    return st.kind !== "q" || st.key in state.answers || (state.guesses[st.key] || []).length > 0 || !!timer?.done;
+  }
+  function updateNext() { $("#btnNext").hidden = !canGoNext(); }
+  const next = () => { if (canGoNext()) go(state.pos + 1); };
   const back = () => go(state.pos - 1);
 
   function updateScore(bump) {
@@ -626,6 +632,7 @@
     $("#progress").textContent = st.kind === "q" ? `Spørsmål ${st.n} av ${TOTAL}` : "";
     screen.innerHTML = "";
     ({ start: renderStart, round: renderRound, q: renderQuestion, break: renderBreak, end: renderEnd })[st.kind](st);
+    updateNext();
   }
 
   function renderStart() {
@@ -850,6 +857,7 @@
         slot.revealHint();
         showFeedback(wrap, "Ikke helt! Se litt mer av bildet og prøv igjen.");
         Sound.play("wrong");
+        updateNext();
         return;
       }
     }
@@ -857,6 +865,7 @@
     if (timer) { timer.stop(); timer.el.remove(); timer = null; }
     onSpotifyPlay = null;
     showResult(st, orig, wrap, slot, true);
+    updateNext();
   }
 
   function showFeedback(wrap, text) {
