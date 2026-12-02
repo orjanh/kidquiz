@@ -1,39 +1,59 @@
 ﻿// Første svaralternativ er alltid det riktige – rekkefølgen blandes automatisk i quizen.
-// type: "text" (standard), "image" (bildequiz) eller "music" (Spotify-låt).
+// type: "text" (standard), "image" (bildequiz), "memory" (huskelek) eller "music" (Spotify-låt).
 // image: focus = [x%, y%]. Feil svar gir litt mindre zoom og et nytt forsøk.
 // image: fullImage = true viser hele bildet og gir bare ett forsøk.
 // music: track = Spotify track-ID, start = sekund låten starter på (valgfritt).
+// memory: items = [{ icon, label }]. a[0] er navnet på ikonet som forsvinner.
+// De andre svaralternativene må ikke finnes i items, ellers kan svaret finnes uten å huske.
 
 const QUIZ = {
   title: "Elias 9 år",
-  timers: { text: 20, image: 30, music: 30 },
+  timers: { text: 30, image: 30, memory: 30, music: 30 },
   rounds: [
     {
-      name: "Fotball", emoji: "⚽", color: "#22c55e",
+      name: "Fotball & FC", emoji: "⚽", color: "#22c55e",
       questions: [
         { q: "Hvor mange spillere har hvert lag på banen i en fotballkamp?", a: ["11", "9", "10", "12"], fact: "Én av de 11 er keeperen." },
         { q: "Hva kalles det når en spiller scorer tre mål i samme kamp?", a: ["Hattrick", "Trippel", "Supermål", "Tre-på-rad"] },
+        { q: "Hvor langt er et straffespark fra mållinjen i elleverfotball?", a: ["11 meter", "9 meter", "12 meter", "16 meter"], fact: "Straffemerket er 11 meter fra mållinjen." },
+        { q: "Hva heter modusen der du samler spillerkort og bygger drømmelaget ditt?", a: ["Ultimate Team", "Karriere", "Volta", "Clubs"] },
+        { q: "Hva betyr det når du får en «walkout» når du åpner en pakke?", a: ["Du har fått en superbra spiller", "Pakken er tom", "Kampen er over", "Du har mistet mynter"], fact: "Da går spilleren ut av tunnelen med fyrverkeri! 🎆" },
+        { q: "Haaland scorer 3 mål i hver kamp. Hvor mange mål har han etter 4 kamper?", a: ["12", "7", "10", "15"], fact: "3 + 3 + 3 + 3 = 12 ⚽" },
       ],
     },
     {
-      name: "Minecraft", emoji: "⛏️", color: "#65a30d",
+      name: "Gaming", emoji: "🎮", color: "#65a30d",
       questions: [
         { q: "Hvilken blokk trenger du for å bygge en Nether-portal?", a: ["Obsidian", "Diamant", "Gull", "Bedrock"], fact: "Vann på en lavakilde gir obsidian." },
         { q: "Hva er den dårligste hakken du kan bruke for å få diamanter?", a: ["Jernhakke", "Steinhakke", "Gullhakke", "Trehakke"], fact: "Gullhakke er rask, men for svak til diamanter! 💎" },
-      ],
-    },
-    {
-      name: "EA Sports FC 27", emoji: "🎮", color: "#0ea5e9",
-      questions: [
-        { q: "Hva heter modusen der du samler spillerkort og bygger drømmelaget ditt?", a: ["Ultimate Team", "Karriere", "Volta", "Clubs"] },
-        { q: "Hva betyr det når du får en «walkout» når du åpner en pakke?", a: ["Du har fått en superbra spiller", "Pakken er tom", "Kampen er over", "Du har mistet mynter"], fact: "Da går spilleren ut av tunnelen med fyrverkeri! 🎆" },
-      ],
-    },
-    {
-      name: "Roblox", emoji: "🟥", color: "#ef4444",
-      questions: [
+        { q: "Hva bruker du for å temme en ulv i Minecraft?", a: ["Bein", "Gulrøtter", "Frø", "Hvete"], fact: "Når ulven er tam, får den et halsbånd." },
         { q: "I hvilket Roblox-spill er du pirat og spiser magiske frukter for å få krefter?", a: ["Blox Fruits", "Adopt Me!", "Doors", "Piggy"] },
         { q: "I hvilket Roblox-spill må du rømme fra et skummelt hotell med monstre som Seek og Rush?", a: ["Doors", "Piggy", "Rainbow Friends", "Brookhaven"] },
+        { q: "Du har 50 Robux. Du kjøper en hatt til 15 og et sverd til 20. Hvor mange Robux har du igjen?", a: ["15", "5", "10", "25"], fact: "15 + 20 = 35, og 50 − 35 = 15 💰" },
+      ],
+    },
+    {
+      name: "Huskelek", emoji: "🧩", color: "#a855f7",
+      intro: "Husk seks ikoner på åtte sekunder. Ett forsvinner – klarer dere å huske hvilket?",
+      questions: [
+        {
+          type: "memory", q: "Hvilket ikon forsvant?",
+          items: [
+            { icon: "⚽", label: "Fotball" }, { icon: "💎", label: "Diamant" },
+            { icon: "🐶", label: "Hund" }, { icon: "🍕", label: "Pizza" },
+            { icon: "🚀", label: "Rakett" }, { icon: "👑", label: "Krone" },
+          ],
+          a: ["Pizza", "Gitar", "Sommerfugl", "Skateboard"], fact: "Pizzaen forsvant! 🍕",
+        },
+        {
+          type: "memory", q: "Hvilket ikon mangler denne gangen?",
+          items: [
+            { icon: "🎮", label: "Spillkontroll" }, { icon: "🦆", label: "And" },
+            { icon: "🏆", label: "Pokal" }, { icon: "🧱", label: "Murstein" },
+            { icon: "⚡", label: "Lyn" }, { icon: "🐱", label: "Katt" },
+          ],
+          a: ["Pokal", "Medalje", "Ballong", "Gave"], fact: "Pokalen forsvant! 🏆",
+        },
       ],
     },
     {
@@ -41,27 +61,19 @@ const QUIZ = {
       questions: [
         { q: "Hva utvikler Pikachu seg til?", a: ["Raichu", "Pichu", "Jolteon", "Charmeleon"], fact: "Pikachu utvikler seg med en Thunder Stone (tordenstein)." },
         { q: "Hvilken Pokémon er nummer 1 i Pokédexen?", a: ["Bulbasaur", "Pikachu", "Mew", "Charmander"] },
+        { q: "Hvilken type angrep er supereffektiv mot en ren vann-Pokémon?", a: ["Elektrisk", "Ild", "Vann", "Is"], fact: "Elektriske angrep er supereffektive mot vann." },
+        { q: "24 Pokémon-kort deles likt mellom 4 gutter. Hvor mange får hver?", a: ["6", "4", "8", "12"], fact: "24 delt på 4 er 6." },
       ],
     },
     {
-      name: "Matte – hoderegning", emoji: "🧮", color: "#a855f7",
-      questions: [
-        { q: "Haaland scorer 3 mål i hver kamp. Hvor mange mål har han etter 4 kamper?", a: ["12", "7", "10", "15"], fact: "3 + 3 + 3 + 3 = 12 ⚽" },
-        { q: "Du har 50 Robux. Du kjøper en hatt til 15 og et sverd til 20. Hvor mange Robux har du igjen?", a: ["15", "5", "10", "25"], fact: "15 + 20 = 35, og 50 − 35 = 15 💰" },
-      ],
-    },
-    {
-      name: "Donald Duck & Andeby", emoji: "🦆", color: "#3b82f6",
+      name: "Tegneserier", emoji: "📚", color: "#f97316",
       questions: [
         { q: "Hva heter tyvene som alltid prøver å rane Onkel Skrues pengebinge?", a: ["B-gjengen", "Skurkegjengen", "Tyvegjengen", "Bandittene"] },
         { q: "Hva heter Donald Ducks tre nevøer?", a: ["Ole, Dole og Doffen", "Ole, Dole og Dolly", "Bob, Bobo og Bobby", "Kalle, Palle og Nalle"] },
-      ],
-    },
-    {
-      name: "Hundemannen", emoji: "🐶", color: "#f97316",
-      questions: [
+        { q: "Hva heter Donald Ducks kjæreste?", a: ["Dolly Duck", "Minnie Mus", "Magica fra Tryll", "Besta Duck"] },
         { q: "Hundemannen er en blanding av en hund og en …?", a: ["Politimann", "Brannmann", "Lege", "Postbud"] },
         { q: "Hva slags dyr er Superpus?", a: ["En katt", "En hund", "En rotte", "En fisk"] },
+        { q: "Hvem har skrevet og tegnet Hundemannen-bøkene?", a: ["Dav Pilkey", "Jeff Kinney", "Roald Dahl", "J.K. Rowling"], fact: "Han har også laget Kaptein Supertruse." },
       ],
     },
     {

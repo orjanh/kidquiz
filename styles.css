@@ -79,6 +79,7 @@ h1, h2, .display { font-family: "Lilita One", "Nunito", sans-serif; font-weight:
 .timer-area { grid-area: timer; display: flex; align-items: center; justify-content: center; }
 
 .answers { grid-area: answers; display: grid; grid-template-columns: 1fr 1fr; gap: 1.4vmin; }
+.answers[hidden] { display: none; }
 .ans {
   position: relative; display: flex; align-items: center; gap: .6em; text-align: left;
   min-height: clamp(54px, 13vmin, 140px); padding: .3em .7em; border-radius: 16px;
@@ -125,6 +126,16 @@ h1, h2, .display { font-family: "Lilita One", "Nunito", sans-serif; font-weight:
 .zoombox img.pixelated { image-rendering: pixelated; }
 .image-error { margin: 0; padding: 1em; color: #0b1026; font-size: clamp(18px, 4vmin, 32px); }
 
+/* huskelek */
+.memory-stage { width: 100%; height: 100%; max-width: 760px; display: flex; flex-direction: column; gap: 1.6vmin; margin: auto; }
+.memory-status { display: flex; align-items: center; justify-content: center; gap: 2vmin; text-align: center; font-size: clamp(16px, 3.8vmin, 36px); }
+.memory-stage .timer { position: relative; top: auto; right: auto; width: clamp(48px, 12vmin, 100px); flex: none; }
+.memory-grid { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(0, 1fr)); gap: 1.6vmin; }
+.memory-card { min-height: 0; display: grid; place-items: center; border: 3px solid rgba(255,255,255,.2);
+  border-radius: 16px; background: rgba(255,255,255,.12); font-size: clamp(32px, 9vmin, 92px); line-height: 1; }
+.memory-card.missing { font-family: "Lilita One", sans-serif; color: #facc15; border-style: dashed; }
+.memory-card.revealed { background: rgba(34,197,94,.3); border-color: #22c55e; }
+
 /* musikk */
 .music-stage { display: flex; flex-direction: column; align-items: center; gap: 2vmin; }
 .play-btn { width: clamp(90px, 24vmin, 240px); aspect-ratio: 1; border-radius: 50%; background: #1db954;
@@ -151,9 +162,21 @@ body.music-mode .answers { margin-bottom: 92px; }
 #controls[hidden] { display: none; }
 .ctl { background: rgba(255,255,255,.12); border-radius: 14px; padding: 10px 16px; font-size: clamp(18px, 3vmin, 28px); font-weight: 900; }
 .ctl:active { background: rgba(255,255,255,.25); }
+.ctl:disabled { opacity: .4; cursor: default; }
 .ctl.next { margin-left: auto; background: #6366f1; box-shadow: 0 4px 0 #3730a3; padding: 10px 26px; }
 .ctl.next.pulse { animation: pulse 1.2s infinite; }
 @keyframes pulse { 50% { transform: scale(1.06); background: #818cf8; } }
+
+.pause-dialog { color: #fff; background: #0b1026; border: 2px solid #6366f1; border-radius: 24px;
+  padding: clamp(20px, 5vmin, 50px); width: min(90vw, 680px); text-align: center; }
+.pause-dialog .subtitle { margin: 1em 0; }
+.pause-dialog::backdrop { background: rgba(5,8,25,.92); }
+
+@media (max-width: 480px) {
+  #controls { gap: 6px; }
+  .ctl { padding: 10px 12px; min-width: 44px; }
+  .ctl.next { padding: 10px 16px; }
+}
 
 /* meny */
 .menu { position: fixed; inset: 0; background: rgba(5,8,25,.92); z-index: 40; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 20px; }
@@ -175,6 +198,7 @@ body.music-mode .answers { margin-bottom: 92px; }
 @media (orientation: portrait) {
   .question.no-media .answers { grid-template-columns: 1fr; }
 }
+.question.memory-study { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; grid-template-areas: "q" "media" "fact"; }
 
 /* Feiring ved riktig svar */
 .cheer { position: fixed; inset: 0; display: grid; place-items: center; pointer-events: none; z-index: 60; text-align: center; }

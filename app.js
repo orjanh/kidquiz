@@ -3,19 +3,22 @@
   const $ = (s, el = document) => el.querySelector(s);
   const screen = $("#screen");
   const SHAPES = ["▲", "◆", "●", "■"];
-  const STORE = "elias-quiz-v1";
 
-  const steps = [{ kind: "start" }];
+  const steps = [{ kind: "start", n: 0 }];
   let qCount = 0;
   QUIZ.rounds.forEach((round, ri) => {
-    steps.push({ kind: "round", round, ri });
+    steps.push({ kind: "round", round, ri, n: qCount + 1 });
     round.questions.forEach((q, qi) => steps.push({ kind: "q", round, ri, q, n: ++qCount, key: `${ri}-${qi}` }));
   });
-  steps.push({ kind: "end" });
+  steps.push({ kind: "end", n: qCount });
   const TOTAL = qCount;
+  const HALFWAY = Math.ceil(TOTAL / 2);
+  const MEMORY_SECONDS = 8;
+  const breakPos = steps.findIndex((s) => s.kind === "q" && s.n === HALFWAY) + 1;
+  steps.splice(breakPos, 0, { kind: "break", n: HALFWAY });
 
   let state = fresh();
-  function fresh() { return { pos: 0, answers: {}, guesses: {} }; }
+  function fresh() { return { pos: 0, answers: {}, guesses: {}, memoryReady: {} }; }
   // Svarene lagres som originalindeks; 0 er alltid riktig svar.
   const score = () => Object.values(state.answers).filter((v) => v === 0).length;
   const isZoomQuestion = (q) => q.type === "image" && !q.fullImage;
@@ -37,7 +40,7 @@
     let ctx, master, bgGain, padBus, delayIn, delayNode, noiseBuf, intervalId;
     let nextTime = 0, step = 0, songIndex = 0, playing = false, wanted = false;
     let active = document.visibilityState === "visible";
-    let enabled = localStorage.getItem(STORE + "-bg") !== "off";
+    let enabled = true;
     const BARS = 32;
     const musicVoices = new Map();
     const mf = (m) => 440 * Math.pow(2, (m - 69) / 12);
@@ -61,7 +64,7 @@
       },
       {
         // Griegs melodi fra 1875 er falt i det fri; lydene og arrangementet lages her.
-        name: "Dovregubbens hall – spillremiks", bpm: 138, leadFromStart: true,
+        name: "Dovregubbens hall – spillremiks", bpm: 110, leadFromStart: true,
         pad: [[59, 62, 66], [59, 62, 66], [59, 62, 66], [62, 66, 69]],
         bass: [47, 47, 47, 50],
         arp: [[71, 74, 78, 83], [71, 74, 78, 83], [71, 74, 78, 83], [74, 78, 81, 86]],
@@ -278,8 +281,8 @@
 
     return {
       ensure,
-      selectRound(index) {
-        const nextSong = index % SONGS.length;
+      selectQuestion(number) {
+        const nextSong = number > HALFWAY ? 1 : 0;
         if (nextSong === songIndex) return;
         stop();
         songIndex = nextSong;
@@ -296,9 +299,10 @@
           }
         }
       },
-      play(name) { if (ensure()) sfx[name](); },
+      reset() { stop(); enabled = true; wanted = false; step = 0; },
+      play(name) { if (!ensure()) return false; sfx[name](); return true; },
       want(v) { wanted = v; if (ctx) sync(); },
-      toggle() { enabled = !enabled; localStorage.setItem(STORE + "-bg", enabled ? "on" : "off"); ensure(); sync(); return enabled; },
+      toggle() { enabled = !enabled; ensure(); sync(); return enabled; },
       get enabled() { return enabled; },
       get active() { return isActive(); },
       get songName() { return SONGS[songIndex].name; },
@@ -430,7 +434,8 @@
 
   // ---------------------------------------------------------------- nedtelling
   let timer = null, pausedTimer = null;
-  function createTimer(seconds, { autostart = true } = {}) {
+  let quizPaused = false, resumeSpotifyOnUnpause = false;
+  function createTimer(seconds, { autostart = true, onDone } = {}) {
     const C = 2 * Math.PI * 45;
     const el = document.createElement("div");
     el.className = "timer paused";
@@ -452,29 +457,38 @@
       t.left = Math.max(0, t.left - Math.max(0, now - t.last) / 1000);
       t.last = now;
       draw();
-      if (t.left <= 0) { t.running = false; t.done = true; el.classList.add("done"); el.classList.remove("paused"); sec.textContent = "Tid!"; Sound.play("timeup"); return; }
+      if (t.left <= 0) {
+        t.running = false; t.done = true;
+        el.classList.add("done"); el.classList.remove("paused"); sec.textContent = "Tid!";
+        if (onDone) onDone(); else Sound.play("timeup");
+        return;
+      }
       t.raf = requestAnimationFrame(loop);
     }
     t.start = () => { if (t.running || t.done || !Sound.active) return; t.running = true; t.last = performance.now(); el.classList.remove("paused"); t.raf = requestAnimationFrame(loop); };
     t.pause = () => { t.running = false; cancelAnimationFrame(t.raf); if (!t.done) el.classList.add("paused"); };
     t.stop = () => { t.running = false; cancelAnimationFrame(t.raf); };
-    el.addEventListener("click", () => (t.running ? t.pause() : t.start()));
+    el.addEventListener("click", () => {
+      pausedTimer = null;
+      if (t.running) t.pause(); else t.start();
+    });
     draw();
     if (autostart) t.start();
     return t;
   }
 
   // ---------------------------------------------------------------- Spotify
-  let spotify = null, spotifyUri = null, pendingUri = null, onSpotifyPlay = null, spotifyPlaying = false;
+  let spotify = null, spotifyUri = null, pendingUri = null, onSpotifyPlay = null, spotifyPlaying = false, spotifyPaused = true;
   window.onSpotifyIframeApiReady = (API) => {
     const first = steps.find((s) => s.q && s.q.type === "music");
     const uri = pendingUri || (first ? "spotify:track:" + first.q.track : undefined);
     API.createController($("#spotifyEmbed"), { uri, width: "100%", height: 80 }, (c) => {
       spotify = c; spotifyUri = uri;
       c.addListener("playback_update", (e) => {
-        const isPlaying = !e.data.isPaused && !e.data.isBuffering;
+        spotifyPaused = e.data.isPaused;
+        const isPlaying = !spotifyPaused && !e.data.isBuffering;
         const stage = $(".music-stage");
-        if (isPlaying && (!Sound.active || !stage)) { spotifyPause(); return; }
+        if (!spotifyPaused && (!Sound.active || !stage)) { spotifyPause(); return; }
         const started = isPlaying && !spotifyPlaying;
         spotifyPlaying = isPlaying;
         document.body.classList.toggle("sp-playing", isPlaying);
@@ -499,7 +513,8 @@
     }
   }
 
-  // ---------------------------------------------------------------- skjermlås
+  // ---------------------------------------------------------------- pause og skjermlås
+  const isQuizActive = () => document.visibilityState === "visible" && !quizPaused && steps[state.pos].kind !== "break";
   let wakeLock = null;
   async function keepAwake() {
     try { if ("wakeLock" in navigator && Sound.active) wakeLock = await navigator.wakeLock.request("screen"); }
@@ -509,7 +524,7 @@
     if (timer && timer.running) pausedTimer = timer;
     if (timer) timer.pause();
     Sound.setActive(false);
-    if (spotifyPlaying) spotifyPause();
+    if (!spotifyPaused) spotifyPause();
     if (wakeLock) {
       const lock = wakeLock;
       wakeLock = null;
@@ -517,10 +532,48 @@
     }
   }
   function resumeApp() {
-    Sound.setActive(document.visibilityState === "visible");
+    Sound.setActive(isQuizActive());
     if (!Sound.active) return;
     if (pausedTimer && pausedTimer === timer && steps[state.pos].q?.type !== "music") { pausedTimer.start(); pausedTimer = null; }
     if (state.pos > 0) keepAwake();
+  }
+  function clearQuizPause() {
+    quizPaused = false;
+    resumeSpotifyOnUnpause = false;
+    const dialog = $(".pause-dialog");
+    if (dialog) { dialog.close(); dialog.remove(); }
+  }
+  function resumeQuiz() {
+    if (!quizPaused) return;
+    const resumeMusic = resumeSpotifyOnUnpause;
+    clearQuizPause();
+    resumeApp();
+    if (!Sound.active) return;
+    if (resumeMusic && spotify) {
+      spotifyPlaying = false;
+      try { spotify.resume(); }
+      catch (error) { console.error("Kunne ikke fortsette Spotify-avspillingen.", error); }
+    } else if (pausedTimer && pausedTimer === timer) {
+      pausedTimer.start();
+      pausedTimer = null;
+    }
+  }
+  function pauseQuiz() {
+    if (quizPaused || steps[state.pos].kind === "start" || steps[state.pos].kind === "break") return;
+    quizPaused = true;
+    resumeSpotifyOnUnpause = document.body.classList.contains("music-mode") && !spotifyPaused;
+    pauseApp();
+    const dialog = document.createElement("dialog");
+    dialog.className = "pause-dialog";
+    dialog.setAttribute("aria-labelledby", "pauseTitle");
+    dialog.innerHTML = `
+      <h2 class="title" id="pauseTitle">Pause ⏸</h2>
+      <p class="subtitle">Lyd og nedtelling er satt på pause.</p>
+      <button class="btn-big" id="resumeQuiz">Fortsett quizen ▶</button>`;
+    dialog.addEventListener("cancel", (event) => { event.preventDefault(); resumeQuiz(); });
+    document.body.appendChild(dialog);
+    $("#resumeQuiz", dialog).onclick = resumeQuiz;
+    dialog.showModal();
   }
   document.addEventListener("visibilitychange", () => document.visibilityState === "visible" ? resumeApp() : pauseApp());
   addEventListener("pagehide", pauseApp);
@@ -531,6 +584,7 @@
 
   // ---------------------------------------------------------------- navigasjon
   function cleanup() {
+    clearQuizPause();
     const c = $(".cheer"); if (c) c.remove();
     if (timer) { timer.stop(); timer = null; }
     pausedTimer = null;
@@ -541,9 +595,11 @@
     const m = $(".menu"); if (m) m.remove();
   }
   function go(pos) {
+    const leavingBreak = steps[state.pos].kind === "break";
     cleanup();
     state.pos = Math.max(0, Math.min(steps.length - 1, pos));
     render();
+    if (leavingBreak && state.pos > 0) keepAwake();
   }
   const next = () => go(state.pos + 1);
   const back = () => go(state.pos - 1);
@@ -555,23 +611,25 @@
 
   function render() {
     const st = steps[state.pos];
-    if (st.round) Sound.selectRound(st.ri);
+    Sound.selectQuestion(st.n);
+    Sound.setActive(isQuizActive());
     const inQuiz = st.kind !== "start";
     $("#topbar").hidden = !inQuiz;
     $("#controls").hidden = !inQuiz;
     $("#btnSound").textContent = Sound.enabled ? "🔊" : "🔇";
     $("#btnSound").title = Sound.songName;
+    $("#btnPause").disabled = st.kind === "break";
     updateScore();
     const round = st.round;
     document.documentElement.style.setProperty("--round", round ? round.color : "#6366f1");
     $("#roundBadge").textContent = round ? `${round.emoji} ${round.name}` : "🎉 Elias 9 år";
     $("#progress").textContent = st.kind === "q" ? `Spørsmål ${st.n} av ${TOTAL}` : "";
     screen.innerHTML = "";
-    ({ start: renderStart, round: renderRound, q: renderQuestion, end: renderEnd })[st.kind](st);
+    ({ start: renderStart, round: renderRound, q: renderQuestion, break: renderBreak, end: renderEnd })[st.kind](st);
   }
 
   function renderStart() {
-    Sound.want(false);
+    Sound.reset();
     screen.innerHTML = `
       <div class="center">
         <div class="big-emoji">🎂</div>
@@ -579,9 +637,19 @@
         <p class="subtitle">Den store bursdagsquizen ⚽ ⛏️ ⚡ 🦆</p>
         <div class="row">
           <button class="btn-big" id="go">Start quizen ▶</button>
+          <button class="btn-big secondary" id="soundCheck">🔊 Test TV-lyden</button>
         </div>
+        <p class="hint" id="soundCheckStatus" role="status" hidden></p>
         <p class="hint">Tips: Snu iPhonen på tvers og velg <b>Skjermspeiling</b> i Kontrollsenter for å vise quizen på TV-en. Lyden følger med til TV-en.</p>
       </div>`;
+    $("#soundCheck").onclick = () => {
+      const played = Sound.play("correct");
+      const status = $("#soundCheckStatus");
+      status.textContent = played
+        ? "Lytt etter en kort testlyd. Juster volumet på iPhone eller TV. Dette tester quiz-lyden, ikke Spotify."
+        : "Kunne ikke spille testlyden. Prøv å åpne quizen i Safari på nytt.";
+      status.hidden = false;
+    };
     $("#go").onclick = () => {
       Sound.ensure();
       keepAwake();
@@ -605,6 +673,21 @@
     $("#go").onclick = next;
   }
 
+  function renderBreak() {
+    Sound.want(false);
+    pauseApp();
+    screen.innerHTML = `
+      <div class="center">
+        <div class="big-emoji">💪</div>
+        <h2 class="title">Halvveis!</h2>
+        <p class="subtitle">Laget har <strong>${score()} poeng</strong>! ⭐</p>
+        <p class="subtitle">Ta en vannpause eller strekk på beina.</p>
+        <button class="btn-big" id="go">Start andre halvdel ▶</button>
+        <p class="hint">Neste: spørsmål ${HALFWAY + 1} av ${TOTAL}. Lyd og nedtelling venter til dere er klare.</p>
+      </div>`;
+    $("#go").onclick = next;
+  }
+
   function renderQuestion(st) {
     const q = st.q, type = q.type || "text";
     const answered = st.key in state.answers;
@@ -614,7 +697,7 @@
     wrap.className = `question ${type === "text" ? "no-media" : "has-media"}${answered ? " answered" : ""}`;
     wrap.innerHTML = `<h2 class="qtext">${q.q}</h2><p class="fact" role="status" hidden></p>`;
 
-    const seconds = (QUIZ.timers && QUIZ.timers[type]) || 20;
+    const seconds = (QUIZ.timers && QUIZ.timers[type]) || 30;
     let slot;
     if (type === "text") {
       slot = document.createElement("div"); slot.className = "timer-area";
@@ -640,10 +723,63 @@
     });
     wrap.appendChild(answersEl);
     screen.appendChild(wrap);
+    if (type === "memory") renderMemory(st, wrap, slot, answered, seconds);
     if (answered) showResult(st, state.answers[st.key], wrap, slot, false);
     else if (guesses.length) showFeedback(wrap, "Ikke helt! Se litt mer av bildet og prøv igjen.");
     Sound.want(type !== "music");
     if (!answered && type !== "music" && timer) timer.start();
+  }
+
+  function renderMemory(st, wrap, slot, answered, seconds) {
+    const q = st.q, answers = $(".answers", wrap);
+    wrap.classList.add("memory-question");
+    const stage = document.createElement("div");
+    stage.className = "memory-stage";
+    stage.innerHTML = `<div class="memory-status"><span role="status"></span></div><div class="memory-grid" role="group" aria-label="Ikoner i huskeleken"></div>`;
+    slot.appendChild(stage);
+    const status = $(".memory-status", stage), message = $("span", status), grid = $(".memory-grid", stage);
+
+    function drawItems(phase) {
+      grid.replaceChildren();
+      q.items.forEach((item) => {
+        const missing = item.label === q.a[0], hidden = phase === "guess" && missing;
+        const card = document.createElement("div");
+        card.className = "memory-card";
+        if (hidden) card.classList.add("missing");
+        if (phase === "result" && missing) card.classList.add("revealed");
+        card.setAttribute("role", "img");
+        card.setAttribute("aria-label", hidden ? "Spørsmålstegn" : item.label);
+        card.textContent = hidden ? "?" : item.icon;
+        grid.appendChild(card);
+      });
+    }
+    function askQuestion() {
+      state.memoryReady[st.key] = true;
+      wrap.classList.remove("memory-study");
+      $(".qtext", wrap).textContent = q.q;
+      answers.hidden = false;
+      answers.querySelectorAll(".ans").forEach((b) => { b.disabled = false; });
+      drawItems("guess");
+      message.textContent = "Velg riktig svar.";
+      if (timer) { timer.stop(); timer.el.remove(); }
+      timer = createTimer(seconds);
+      status.appendChild(timer.el);
+    }
+    slot.revealAll = () => { drawItems("result"); message.textContent = "Dette ikonet forsvant!"; };
+    if (answered) {
+      slot.revealAll();
+    } else if (state.memoryReady[st.key]) {
+      askQuestion();
+    } else {
+      wrap.classList.add("memory-study");
+      $(".qtext", wrap).textContent = "Husk ikonene!";
+      answers.hidden = true;
+      answers.querySelectorAll(".ans").forEach((b) => { b.disabled = true; });
+      drawItems("study");
+      message.textContent = "Se godt etter!";
+      timer = createTimer(MEMORY_SECONDS, { autostart: false, onDone: askQuestion });
+      status.appendChild(timer.el);
+    }
   }
 
   function renderImage(q, slot, answered, seconds, wrongGuesses) {
@@ -702,6 +838,7 @@
 
   function choose(st, orig, wrap, slot) {
     if (st.key in state.answers) return;
+    if (st.q.type === "memory" && !state.memoryReady[st.key]) return;
     if (isZoomQuestion(st.q)) {
       const guesses = state.guesses[st.key] || (state.guesses[st.key] = []);
       if (guesses.includes(orig)) return;
@@ -774,7 +911,7 @@
         <p class="subtitle">🎂 Gratulerer med 9-årsdagen, Elias! 🎂</p>
         <div class="row"><button class="btn-big secondary" id="again">Spill igjen</button></div>
       </div>`;
-    $("#again").onclick = () => { if (confirm("Starte quizen på nytt og nullstille poengene?")) { state = fresh(); go(1); } };
+    $("#again").onclick = () => { if (confirm("Starte quizen på nytt og nullstille poengene?")) { state = fresh(); Sound.reset(); go(1); } };
     Sound.play("fanfare");
     Confetti.finale();
   }
@@ -795,7 +932,7 @@
     document.body.appendChild(m);
     m.querySelectorAll(".jump button").forEach((b) => (b.onclick = () => go(steps.findIndex((s) => s.kind === "round" && s.ri === +b.dataset.r))));
     const undo = $("#undo", m);
-    if (undo) undo.onclick = () => { delete state.answers[st.key]; delete state.guesses[st.key]; go(state.pos); };
+    if (undo) undo.onclick = () => { delete state.answers[st.key]; delete state.guesses[st.key]; delete state.memoryReady[st.key]; go(state.pos); };
     $("#home", m).onclick = () => go(0);
     $("#close", m).onclick = () => m.remove();
   }
@@ -803,8 +940,13 @@
   $("#btnNext").onclick = next;
   $("#btnBack").onclick = back;
   $("#btnMenu").onclick = openMenu;
+  $("#btnPause").onclick = pauseQuiz;
   $("#btnSound").onclick = () => { $("#btnSound").textContent = Sound.toggle() ? "🔊" : "🔇"; };
   document.addEventListener("keydown", (e) => {
+    if (quizPaused) {
+      if (e.key === "Escape") { e.preventDefault(); resumeQuiz(); }
+      return;
+    }
     if ($(".menu") || state.pos === 0) return;
     if (e.key === "ArrowRight" || e.key === " ") { e.preventDefault(); next(); }
     if (e.key === "ArrowLeft") back();
